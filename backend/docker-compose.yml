@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gmail_ai_backend
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - ENVIRONMENT=production
+      - OAUTHLIB_RELAX_TOKEN_SCOPE=1
+    volumes:
+      - ./email_classifier.db:/app/email_classifier.db
+    restart: always
