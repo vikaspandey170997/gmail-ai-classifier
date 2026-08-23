@@ -1,13 +1,19 @@
 import os
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import DBSettings
 
-# Allow relaxed token scope in OAuthLib so scope variations don't break token exchange
+# Allow relaxed token scope in OAuthLib
 os.environ['OAUTHLIB_RELAX_TOKEN_SCOPE'] = '1'
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+def get_dynamic_redirect_uri(request: Request) -> str:
+    base_url = str(request.base_url).rstrip('/')
+    if "onrender.com" in base_url and base_url.startswith("http://"):
+        base_url = base_url.replace("http://", "https://")
+    return f"{base_url}/api/auth/google/callback"
 
 @router.get("/status")
 def get_auth_status(db: Session = Depends(get_db)):
@@ -27,12 +33,12 @@ def get_auth_status(db: Session = Depends(get_db)):
     }
 
 @router.get("/google/url")
-def get_google_auth_url(db: Session = Depends(get_db)):
+def get_google_auth_url(request: Request, db: Session = Depends(get_db)):
     settings = db.query(DBSettings).first()
     if not settings or not settings.google_client_id:
         raise HTTPException(status_code=400, detail="Google Client ID is not configured in Settings.")
 
-    redirect_uri = "http://localhost:8000/api/auth/google/callback"
+    redirect_uri = get_dynamic_redirect_uri(request)
     scopes = [
         "https://www.googleapis.com/auth/gmail.readonly",
         "https://www.googleapis.com/auth/gmail.send",
@@ -50,16 +56,18 @@ def get_google_auth_url(db: Session = Depends(get_db)):
         f"prompt=consent"
     )
 
-    return {"auth_url": auth_url}
+    return {"auth_url": auth_url, "redirect_uri": redirect_uri}
 
 @router.get("/google/callback")
-def google_callback(code: str, db: Session = Depends(get_db)):
+def google_callback(code: str, request: Request, db: Session = Depends(get_db)):
     settings = db.query(DBSettings).first()
     if not settings or not settings.google_client_secret:
         raise HTTPException(status_code=400, detail="Google Client Secret not configured.")
 
     try:
         os.environ['OAUTHLIB_RELAX_TOKEN_SCOPE'] = '1'
+        redirect_uri = get_dynamic_redirect_uri(request)
+        
         from google_auth_oauthlib.flow import Flow
         client_config = {
             "web": {
@@ -71,8 +79,8 @@ def google_callback(code: str, db: Session = Depends(get_db)):
         }
         flow = Flow.from_client_config(
             client_config,
-            scopes=None, # Allow flexible granted scopes
-            redirect_uri="http://localhost:8000/api/auth/google/callback"
+            scopes=None,
+            redirect_uri=redirect_uri
         )
         flow.fetch_token(code=code)
         credentials = flow.credentials
@@ -80,16 +88,20 @@ def google_callback(code: str, db: Session = Depends(get_db)):
         settings.oauth_token_json = credentials.to_json()
         db.commit()
 
+        base_url = str(request.base_url).rstrip('/')
+        if "onrender.com" in base_url and base_url.startswith("http://"):
+            base_url = base_url.replace("http://", "https://")
+
         from fastapi.responses import HTMLResponse
-        return HTMLResponse(content="""
+        return HTMLResponse(content=f"""
             <html>
                 <body style="font-family: sans-serif; text-align: center; padding: 50px; background-color: #0b0f19; color: #f8fafc;">
                     <h2 style="color: #4ade80;">✅ Gmail Authorization Successful!</h2>
                     <p>Your Gmail account has been successfully connected to the AI Email Classifier.</p>
                     <script>
-                        setTimeout(function() {
-                            window.location.href = "http://localhost:8000/";
-                        }, 1500);
+                        setTimeout(function() {{
+                            window.location.href = "{base_url}/";
+                        }}, 1500);
                     </script>
                     <p style="color: #94a3b8;">Redirecting back to dashboard...</p>
                 </body>
