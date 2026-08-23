@@ -1,0 +1,22 @@
+# Python & virtualenv
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Databases
+*.db
+*.sqlite3
+
+# Environment & OAuth credentials
+.env
+*.json
+!credentials.json.example
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
