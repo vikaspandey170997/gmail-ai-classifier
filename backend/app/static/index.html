@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gmail AI Assistant & Job Opportunity Classifier</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0fdf4',
+              100: '#dcfce7',
+              400: '#4ade80',
+              500: '#22c55e',
+              600: '#16a34a',
+              900: '#14532d',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- React 18 and ReactDOM CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+
+  <!-- Babel Standalone for browser JSX compilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b0f19;
+      color: #f3f4f6;
+      margin: 0;
+      padding: 0;
+    }
+
+    .glass-panel {
+      background: rgba(17, 24, 39, 0.75);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-card {
+      background: rgba(30, 41, 59, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: all 0.2s ease-in-out;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(34, 197, 94, 0.35);
+      transform: translateY(-2px);
+    }
+
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="custom-scrollbar min-h-screen">
+  <div id="root">
+    <div style="display: flex; height: 100vh; align-items: center; justify-content: center; color: #94a3b8; font-family: sans-serif;">
+      Loading Gmail AI Dashboard...
+    </div>
+  </div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+    const API_BASE = "http://localhost:8000/api";
+
+    // --- Simple SVG Icons to ensure zero external dependency failures ---
+    const IconRefresh = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>;
+    const IconInbox = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>;
+    const IconAnalytics = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>;
+    const IconPlayground = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>;
+    const IconSettings = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>;
+    const IconSearch = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>;
+
+    // Main App Component
+    function App() {
+      const [activeTab, setActiveTab] = useState("inbox");
+      const [authStatus, setAuthStatus] = useState({});
+      const [analyticsData, setAnalyticsData] = useState(null);
+      const [emails, setEmails] = useState([]);
+      const [settings, setSettings] = useState(null);
+      const [syncing, setSyncing] = useState(false);
+      const [selectedEmail, setSelectedEmail] = useState(null);
+      const [filterCategory, setFilterCategory] = useState("All");
+      const [searchQuery, setSearchQuery] = useState("");
+      const [notification, setNotification] = useState(null);
+
+      const showNotification = (msg, type = "success") => {
+        setNotification({ msg, type });
+        setTimeout(() => setNotification(null), 4000);
+      };
+
+      useEffect(() => {
+        fetchAuthStatus();
+        fetchAnalytics();
+        fetchEmails();
+        fetchSettings();
+      }, []);
+
+      const fetchAuthStatus = async () => {
+        try {
+          const res = await fetch(`${API_BASE}/auth/status`);
+          const data = await res.json();
+          setAuthStatus(data);
+        } catch (e) {
+          console.error("Error fetching auth status", e);
+        }
+      };
+
+      const fetchAnalytics = async () => {
+        try {
+          const res = await fetch(`${API_BASE}/analytics`);
+          const data = await res.json();
+          setAnalyticsData(data);
+        } catch (e) {
+          console.error("Error fetching analytics", e);
+        }
+      };
+
+      const fetchEmails = async () => {
+        try {
+          const res = await fetch(`${API_BASE}/emails`);
+          const data = await res.json();
+          setEmails(data);
+        } catch (e) {
+          console.error("Error fetching emails", e);
+        }
+      };
+
+      const fetchSettings = async () => {
+        try {
+          const res = await fetch(`${API_BASE}/settings`);
+          const data = await res.json();
+          setSettings(data);
+        } catch (e) {
+          console.error("Error fetching settings", e);
+        }
+      };
+
+      const triggerSync = async () => {
+        setSyncing(true);
+        try {
+          const res = await fetch(`${API_BASE}/emails/sync`, { method: 'POST' });
+          const data = await res.json();
+          showNotification(`Synced ${data.synced_total} emails! Classified ${data.classified_count} new messages.`);
+          fetchEmails();
+          fetchAnalytics();
+          fetchAuthStatus();
+        } catch (e) {
+          showNotification("Sync failed. Check backend console.", "error");
+        } finally {
+          setSyncing(false);
+        }
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+          {/* Header */}
+          <header className="glass-panel sticky top-0 z-40 border-b border-slate-800 px-6 py-4 flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-green-500 to-emerald-400 flex items-center justify-center text-slate-950 font-black text-xl shadow-lg">
+                ✉️
+              </div>
+              <div>
+                <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white via-slate-200 to-emerald-400">
+                  Gmail AI Job Classifier
+                </h1>
+                <p className="text-xs text-slate-400">Powered by Google Gemini & Text Embeddings</p>
+              </div>
+            </div>
+
+            {/* Header Status Badges & Controls */}
+            <div className="flex items-center space-x-4">
+              <div className="hidden md:flex items-center space-x-2 text-xs">
+                <span className={`px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 ${authStatus.is_gmail_connected ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' : 'bg-slate-900 text-slate-300 border border-slate-700'}`}>
+                  <span className={`w-2 h-2 rounded-full ${authStatus.is_gmail_connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
+                  {authStatus.is_gmail_connected ? 'Gmail OAuth Live' : 'Demo Mode (Synthetic)'}
+                </span>
+
+                <span className={`px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 ${authStatus.has_gemini_api_key ? 'bg-indigo-950 text-indigo-300 border border-indigo-800' : 'bg-slate-900 text-slate-300 border border-slate-700'}`}>
+                  <span className={`w-2 h-2 rounded-full ${authStatus.has_gemini_api_key ? 'bg-indigo-400' : 'bg-blue-400'}`}></span>
+                  {authStatus.has_gemini_api_key ? 'Gemini 2.0 Flash' : 'Local Vector Embeddings'}
+                </span>
+              </div>
+
+              <button 
+                onClick={triggerSync}
+                disabled={syncing}
+                className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-500 hover:to-green-400 text-slate-950 font-semibold rounded-lg text-sm flex items-center space-x-2 shadow-lg shadow-emerald-900/30 transition-all disabled:opacity-50"
+              >
+                <IconRefresh />
+                <span>{syncing ? 'Syncing...' : 'Sync Inbox'}</span>
+              </button>
+            </div>
+          </header>
+
+          {/* Toast Notification */}
+          {notification && (
+            <div className={`fixed bottom-6 right-6 z-50 px-5 py-3 rounded-xl text-sm font-medium shadow-2xl flex items-center space-x-3 transition-all ${notification.type === 'error' ? 'bg-rose-900 text-rose-100 border border-rose-700' : 'bg-emerald-900 text-emerald-100 border border-emerald-700'}`}>
+              <span>{notification.msg}</span>
+            </div>
+          )}
+
+          {/* Navigation Tabs Bar */}
+          <nav className="border-b border-slate-800 bg-slate-900/40 px-6 py-2">
+            <div className="flex space-x-2 max-w-7xl mx-auto overflow-x-auto">
+              {[
+                { id: 'inbox', label: 'Inbox & Tagged Mails', icon: <IconInbox /> },
+                { id: 'analytics', label: 'Analytics & KPIs', icon: <IconAnalytics /> },
+                { id: 'playground', label: 'Embedding Playground', icon: <IconPlayground /> },
+                { id: 'settings', label: 'Google Auth & Settings', icon: <IconSettings /> }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-4 py-2.5 rounded-lg text-sm font-medium flex items-center space-x-2 transition-all whitespace-nowrap ${activeTab === tab.id ? 'bg-emerald-950 text-emerald-400 border border-emerald-800 shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'}`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </div>
+          </nav>
+
+          {/* Main Content View */}
+          <main className="flex-1 p-6 max-w-7xl mx-auto w-full">
+            {activeTab === 'inbox' && (
+              <InboxView 
+                emails={emails} 
+                filterCategory={filterCategory}
+                setFilterCategory={setFilterCategory}
+                searchQuery={searchQuery}
+                setSearchQuery={setSearchQuery}
+                onSelectEmail={setSelectedEmail}
+              />
+            )}
+
+            {activeTab === 'analytics' && (
+              <AnalyticsView analytics={analyticsData} />
+            )}
+
+            {activeTab === 'playground' && (
+              <EmbeddingPlayground showNotification={showNotification} />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsView 
+                settings={settings} 
+                authStatus={authStatus} 
+                onSave={fetchSettings} 
+                showNotification={showNotification}
+              />
+            )}
+          </main>
+
+          {/* Email Detail / Auto Reply Modal */}
+          {selectedEmail && (
+            <EmailDetailModal 
+              email={selectedEmail} 
+              onClose={() => setSelectedEmail(null)}
+              onRefresh={() => { fetchEmails(); fetchAnalytics(); }}
+              showNotification={showNotification}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // --- Component: Inbox View ---
+    function InboxView({ emails, filterCategory, setFilterCategory, searchQuery, setSearchQuery, onSelectEmail }) {
+      const categories = ["All", "Job Opportunity", "Newsletter / Digest", "Promotional / Marketing", "Operational / Work", "Personal / General"];
+
+      const filtered = emails.filter(e => {
+        const matchesCat = filterCategory === "All" || e.category === filterCategory;
+        const matchesQuery = !searchQuery || 
+          e.subject.toLowerCase().includes(searchQuery.toLowerCase()) || 
+          e.sender.toLowerCase().includes(searchQuery.toLowerCase()) || 
+          e.body.toLowerCase().includes(searchQuery.toLowerCase());
+        return matchesCat && matchesQuery;
+      });
+
+      return (
+        <div className="space-y-6">
+          {/* Filters & Search */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 glass-panel p-4 rounded-xl">
+            <div className="flex flex-wrap gap-2">
+              {categories.map(cat => (
+                <button
+                  key={cat}
+                  onClick={() => setFilterCategory(cat)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${filterCategory === cat ? 'bg-emerald-600 text-slate-950 shadow-md' : 'bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-800'}`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full md:w-72">
+              <input
+                type="text"
+                placeholder="Search subject, recruiter, body..."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 pl-9 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+              />
+              <span className="absolute left-3 top-2.5 text-slate-500"><IconSearch /></span>
+            </div>
+          </div>
+
+          {/* Emails Feed */}
+          {filtered.length === 0 ? (
+            <div className="glass-panel p-12 text-center rounded-2xl space-y-3">
+              <h3 className="text-base font-semibold text-slate-300">No emails found</h3>
+              <p className="text-xs text-slate-500">Try syncing your inbox or selecting a different filter category.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              {filtered.map(e => (
+                <div 
+                  key={e.id}
+                  onClick={() => onSelectEmail(e)}
+                  className={`glass-card p-5 rounded-xl cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4 border-l-4 ${e.is_job_opportunity ? 'border-l-emerald-500 bg-emerald-950/20' : 'border-l-slate-700'}`}
+                >
+                  <div className="space-y-1.5 flex-1">
+                    <div className="flex items-center space-x-3">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        e.category === 'Job Opportunity' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
+                        e.category === 'Newsletter / Digest' ? 'bg-blue-950 text-blue-400 border border-blue-800' :
+                        e.category === 'Promotional / Marketing' ? 'bg-amber-950 text-amber-400 border border-amber-800' :
+                        e.category === 'Operational / Work' ? 'bg-purple-950 text-purple-400 border border-purple-800' :
+                        'bg-slate-800 text-slate-300'
+                      }`}>
+                        {e.category}
+                      </span>
+
+                      <span className="text-xs text-slate-400 font-medium">
+                        {(e.confidence * 100).toFixed(0)}% Confidence
+                      </span>
+
+                      {e.auto_reply_status !== 'None' && (
+                        <span className="px-2 py-0.5 bg-indigo-950 text-indigo-300 text-[10px] rounded border border-indigo-800 font-semibold">
+                          Reply: {e.auto_reply_status}
+                        </span>
+                      )}
+                    </div>
+
+                    <h2 className="text-sm font-bold text-slate-100 line-clamp-1">{e.subject}</h2>
+                    <p className="text-xs text-slate-400 line-clamp-2">{e.snippet || e.body}</p>
+                  </div>
+
+                  <div className="text-right space-y-1 min-w-[160px]">
+                    <div className="text-xs font-medium text-slate-300 truncate">{e.sender}</div>
+                    <div className="text-[11px] text-slate-500">{e.date_str || new Date(e.timestamp).toLocaleDateString()}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // --- Component: Analytics View ---
+    function AnalyticsView({ analytics }) {
+      if (!analytics) return <div className="text-center py-12 text-slate-400">Loading analytics...</div>;
+
+      const { kpis, category_distribution, confidence_buckets } = analytics;
+
+      return (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="glass-panel p-5 rounded-2xl border border-slate-800 space-y-2">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Emails</span>
+              <div className="text-3xl font-extrabold text-white">{kpis.total_emails}</div>
+              <p className="text-xs text-slate-500">Ingested into SQLite database</p>
+            </div>
+
+            <div className="glass-panel p-5 rounded-2xl border border-emerald-900/50 bg-emerald-950/20 space-y-2">
+              <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">Job Opportunities</span>
+              <div className="text-3xl font-extrabold text-emerald-400">{kpis.job_opportunities}</div>
+              <p className="text-xs text-emerald-600">{kpis.job_percentage}% of total inbox</p>
+            </div>
+
+            <div className="glass-panel p-5 rounded-2xl border border-indigo-900/50 bg-indigo-950/20 space-y-2">
+              <span className="text-xs font-semibold text-indigo-400 uppercase tracking-wider">Auto-Replied / Drafted</span>
+              <div className="text-3xl font-extrabold text-indigo-400">{kpis.auto_replied}</div>
+              <p className="text-xs text-indigo-400">Personalized candidate response</p>
+            </div>
+
+            <div className="glass-panel p-5 rounded-2xl border border-slate-800 space-y-2">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Avg Confidence</span>
+              <div className="text-3xl font-extrabold text-amber-400">{kpis.avg_confidence}%</div>
+              <p className="text-xs text-slate-500">Vector similarity score</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="glass-panel p-6 rounded-2xl space-y-4">
+              <h3 className="text-sm font-bold text-slate-200">Email Category Distribution</h3>
+              <div className="space-y-3">
+                {category_distribution.map(item => (
+                  <div key={item.name} className="space-y-1">
+                    <div className="flex justify-between text-xs font-medium">
+                      <span className="text-slate-300">{item.name}</span>
+                      <span className="text-slate-400">{item.value} emails</span>
+                    </div>
+                    <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
+                      <div 
+                        className="bg-gradient-to-r from-emerald-500 to-green-400 h-2 rounded-full"
+                        style={{ width: `${kpis.total_emails > 0 ? (item.value / kpis.total_emails * 100) : 0}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="glass-panel p-6 rounded-2xl space-y-4">
+              <h3 className="text-sm font-bold text-slate-200">Classifier Confidence Distribution</h3>
+              <div className="space-y-3">
+                {confidence_buckets.map(b => (
+                  <div key={b.range} className="space-y-1">
+                    <div className="flex justify-between text-xs font-medium">
+                      <span className="text-slate-300">Confidence: {b.range}</span>
+                      <span className="text-slate-400">{b.count} emails</span>
+                    </div>
+                    <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
+                      <div 
+                        className="bg-gradient-to-r from-indigo-500 to-purple-400 h-2 rounded-full"
+                        style={{ width: `${kpis.total_emails > 0 ? (b.count / kpis.total_emails * 100) : 0}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // --- Component: Embedding Playground ---
+    function EmbeddingPlayground({ showNotification }) {
+      const [testText, setTestText] = useState(
+        "Hi Alex, We reviewed your background and would love to schedule a 30-minute interview for the Lead AI Systems Engineer position at Stripe. Base range $190k-$230k."
+      );
+      const [useGemini, setUseGemini] = useState(true);
+      const [testing, setTesting] = useState(false);
+      const [result, setResult] = useState(null);
+
+      const runTest = async () => {
+        setTesting(true);
+        try {
+          const res = await fetch(`${API_BASE}/classifier/test`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: testText, use_gemini: useGemini })
+          });
+          const data = await res.json();
+          setResult(data);
+          showNotification("Classification completed!");
+        } catch (e) {
+          showNotification("Test failed", "error");
+        } finally {
+          setTesting(false);
+        }
+      };
+
+      return (
+        <div className="space-y-6 max-w-4xl mx-auto">
+          <div className="glass-panel p-6 rounded-2xl space-y-4">
+            <h2 className="text-base font-bold text-slate-100">Google Gemini & Embedding Test Playground</h2>
+            <p className="text-xs text-slate-400">Paste any raw email body text or recruiter message below to test real-time classification, confidence scoring, and auto-reply preview.</p>
+
+            <textarea
+              rows="5"
+              value={testText}
+              onChange={e => setTestText(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-mono"
+            ></textarea>
+
+            <div className="flex items-center justify-between">
+              <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useGemini}
+                  onChange={e => setUseGemini(e.target.checked)}
+                  className="rounded bg-slate-900 border-slate-700 text-emerald-500"
+                />
+                <span>Use Google Gemini Flash API (if Key configured)</span>
+              </label>
+
+              <button
+                onClick={runTest}
+                disabled={testing || !testText.trim()}
+                className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-500 hover:to-green-400 text-slate-950 font-bold rounded-lg text-xs shadow-lg"
+              >
+                <span>{testing ? 'Analyzing...' : 'Run Test'}</span>
+              </button>
+            </div>
+          </div>
+
+          {result && (
+            <div className="glass-panel p-6 rounded-2xl space-y-4 border-l-4 border-l-emerald-500">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                  <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400">Category Assigned</span>
+                  <h3 className="text-lg font-extrabold text-emerald-400">{result.result.category}</h3>
+                </div>
+                <div className="text-right">
+                  <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400">Confidence Score</span>
+                  <div className="text-lg font-extrabold text-amber-400">{(result.result.confidence * 100).toFixed(0)}%</div>
+                </div>
+              </div>
+
+              <div className="text-xs space-y-2">
+                <div className="text-slate-300"><span className="font-semibold text-slate-400">Reasoning:</span> {result.result.reasoning}</div>
+                <div className="text-slate-300"><span className="font-semibold text-slate-400">Key Topics:</span> {result.result.key_topics}</div>
+                <div className="text-slate-300"><span className="font-semibold text-slate-400">Engine Used:</span> {result.mode_used}</div>
+              </div>
+
+              {result.result.auto_reply_content && (
+                <div className="mt-4 p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
+                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Generated Auto-Reply Preview</span>
+                  <pre className="text-xs text-slate-300 whitespace-pre-wrap font-sans">{result.result.auto_reply_content}</pre>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // --- Component: Settings View ---
+    function SettingsView({ settings, authStatus, onSave, showNotification }) {
+      const [formData, setFormData] = useState(settings || {});
+      const [saving, setSaving] = useState(false);
+
+      useEffect(() => {
+        if (settings) setFormData(settings);
+      }, [settings]);
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        try {
+          const res = await fetch(`${API_BASE}/settings`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(formData)
+          });
+          if (res.ok) {
+            showNotification("Settings saved successfully!");
+            onSave();
+          }
+        } catch (err) {
+          showNotification("Failed to save settings", "error");
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const startGoogleOAuth = async () => {
+        try {
+          const res = await fetch(`${API_BASE}/auth/google/url`);
+          const data = await res.json();
+          if (data.auth_url) {
+            window.location.href = data.auth_url;
+          }
+        } catch (err) {
+          showNotification("Configure Client ID in settings first!", "error");
+        }
+      };
+
+      return (
+        <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl mx-auto">
+          {/* Google Credentials */}
+          <div className="glass-panel p-6 rounded-2xl space-y-4">
+            <h2 className="text-sm font-bold text-slate-100">Google API & OAuth 2.0 Credentials</h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Google Client ID</label>
+                <input
+                  type="text"
+                  value={formData.google_client_id || ''}
+                  onChange={e => setFormData({...formData, google_client_id: e.target.value})}
+                  placeholder="xxxx.apps.googleusercontent.com"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Google Client Secret</label>
+                <input
+                  type="password"
+                  value={formData.google_client_secret || ''}
+                  onChange={e => setFormData({...formData, google_client_secret: e.target.value})}
+                  placeholder="GOCSPX-xxxxxx"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-300 mb-1 text-xs">Google AI Studio (Gemini) API Key</label>
+              <input
+                type="password"
+                value={formData.gemini_api_key || ''}
+                onChange={e => setFormData({...formData, gemini_api_key: e.target.value})}
+                placeholder="AIzaSyXXXXX..."
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">Get your free Gemini API key from <a href="https://aistudio.google.com/" target="_blank" className="text-emerald-400 underline">Google AI Studio</a>.</p>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={startGoogleOAuth}
+                className="px-4 py-2 bg-indigo-950 text-indigo-300 border border-indigo-800 hover:bg-indigo-900 rounded-lg text-xs font-semibold"
+              >
+                Connect Live Gmail Account via OAuth
+              </button>
+
+              <span className="text-xs text-slate-400">
+                Status: {authStatus.is_gmail_connected ? '✅ Gmail Connected' : '⚠️ Demo Mode'}
+              </span>
+            </div>
+          </div>
+
+          {/* Candidate Profile */}
+          <div className="glass-panel p-6 rounded-2xl space-y-4">
+            <h2 className="text-sm font-bold text-slate-100">Candidate Resume & Auto-Reply Profile</h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  value={formData.candidate_name || ''}
+                  onChange={e => setFormData({...formData, candidate_name: e.target.value})}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Current Role / Title</label>
+                <input
+                  type="text"
+                  value={formData.candidate_role || ''}
+                  onChange={e => setFormData({...formData, candidate_role: e.target.value})}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Years of Experience</label>
+                <input
+                  type="text"
+                  value={formData.candidate_experience_years || ''}
+                  onChange={e => setFormData({...formData, candidate_experience_years: e.target.value})}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Portfolio / GitHub URL</label>
+                <input
+                  type="text"
+                  value={formData.candidate_portfolio_url || ''}
+                  onChange={e => setFormData({...formData, candidate_portfolio_url: e.target.value})}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-300 mb-1 text-xs">Primary Tech Stack & Skills</label>
+              <input
+                type="text"
+                value={formData.candidate_skills || ''}
+                onChange={e => setFormData({...formData, candidate_skills: e.target.value})}
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-300 mb-1 text-xs">Custom Auto-Reply Response Template</label>
+              <textarea
+                rows="6"
+                value={formData.auto_reply_custom_template || ''}
+                onChange={e => setFormData({...formData, auto_reply_custom_template: e.target.value})}
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-emerald-500"
+              ></textarea>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full py-3 bg-gradient-to-r from-emerald-600 to-green-500 text-slate-950 font-bold rounded-xl shadow-lg hover:from-emerald-500 hover:to-green-400 transition-all text-sm"
+          >
+            {saving ? 'Saving Changes...' : 'Save Settings'}
+          </button>
+        </form>
+      );
+    }
+
+    // --- Component: Email Detail Modal ---
+    function EmailDetailModal({ email, onClose, onRefresh, showNotification }) {
+      const [replyText, setReplyText] = useState(email.auto_reply_content || "");
+      const [sending, setSending] = useState(false);
+
+      const sendReply = async (mode) => {
+        setSending(true);
+        try {
+          const res = await fetch(`${API_BASE}/emails/${email.id}/reply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reply_content: replyText, mode: mode })
+          });
+          const data = await res.json();
+          showNotification(data.message);
+          onRefresh();
+          onClose();
+        } catch (e) {
+          showNotification("Failed to execute reply", "error");
+        } finally {
+          setSending(false);
+        }
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+            <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950">
+              <div className="space-y-1">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-950 text-emerald-400 border border-emerald-800">
+                  {email.category} ({(email.confidence * 100).toFixed(0)}% Confidence)
+                </span>
+                <h2 className="text-base font-bold text-slate-100">{email.subject}</h2>
+                <p className="text-xs text-slate-400">From: {email.sender}</p>
+              </div>
+
+              <button onClick={onClose} className="text-slate-400 hover:text-white p-2">✕</button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-6 custom-scrollbar text-xs">
+              <div className="space-y-2">
+                <h3 className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Email Body</h3>
+                <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 text-slate-200 whitespace-pre-wrap leading-relaxed">
+                  {email.body}
+                </div>
+              </div>
+
+              <div className="p-4 bg-emerald-950/20 rounded-xl border border-emerald-900/50 space-y-2">
+                <h3 className="font-bold text-emerald-400 uppercase tracking-wider text-[10px]">Gemini Classification Insights</h3>
+                <p className="text-slate-300"><span className="font-semibold">Reasoning:</span> {email.reasoning}</p>
+                <p className="text-slate-300"><span className="font-semibold">Key Topics:</span> {email.key_topics}</p>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Job Opportunity Auto-Response Editor</h3>
+                <textarea
+                  rows="6"
+                  value={replyText}
+                  onChange={e => setReplyText(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-slate-200 font-mono focus:outline-none focus:border-emerald-500"
+                  placeholder="Draft your reply here..."
+                ></textarea>
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-slate-800 bg-slate-950 flex items-center justify-between">
+              <button 
+                onClick={onClose}
+                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-semibold"
+              >
+                Close
+              </button>
+
+              <div className="flex space-x-2">
+                <button
+                  onClick={() => sendReply("Save Draft")}
+                  disabled={sending}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold"
+                >
+                  Save Draft
+                </button>
+
+                <button
+                  onClick={() => sendReply("Send")}
+                  disabled={sending}
+                  className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-500 hover:to-green-400 text-slate-950 font-bold rounded-lg text-xs shadow-lg"
+                >
+                  {sending ? 'Sending...' : 'Send Reply'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Render App
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>

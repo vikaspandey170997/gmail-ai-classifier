@@ -35,12 +35,12 @@ app.include_router(analytics.router)
 app.include_router(settings.router)
 app.include_router(classifier.router)
 
-# Mount React Frontend static files
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FRONTEND_DIR = os.path.join(os.path.dirname(BASE_DIR), "frontend", "public")
+# Mount Static UI Files inside backend container
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(BASE_DIR, "static")
 
-if os.path.exists(FRONTEND_DIR):
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="static")
+if os.path.exists(STATIC_DIR):
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
 
 @app.get("/api/health")
 def health_check():
