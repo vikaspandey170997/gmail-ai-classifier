@@ -3,6 +3,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 from app.database import engine, Base
 from app.api import auth, emails, analytics, settings, classifier
@@ -35,12 +36,23 @@ app.include_router(analytics.router)
 app.include_router(settings.router)
 app.include_router(classifier.router)
 
-# Mount Static UI Files inside backend container
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
+# Serve React UI on root path
+@app.get("/")
+def read_root():
+    index_path = os.path.join(STATIC_DIR, "index.html")
+    if os.path.exists(index_path):
+        return FileResponse(index_path)
+    return {
+        "status": "online",
+        "service": "Smart Email Classifier & Auto-Responder",
+        "docs": "/docs"
+    }
+
 if os.path.exists(STATIC_DIR):
-    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 @app.get("/api/health")
 def health_check():
