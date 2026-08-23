@@ -60,7 +60,7 @@ def sync_emails(db: Session = Depends(get_db)):
 
     incoming_emails = []
     if gmail_svc.is_connected():
-        incoming_emails = gmail_svc.fetch_recent_emails(max_results=50)
+        incoming_emails = gmail_svc.fetch_recent_emails(max_results=250)
     
     if not incoming_emails:
         incoming_emails = get_synthetic_seed_emails()
@@ -146,6 +146,61 @@ def sync_emails(db: Session = Depends(get_db)):
         "auto_replies_triggered": auto_reply_count,
         "mode": "Gmail API" if gmail_svc.is_connected() else "Synthetic Demo Mode"
     }
+
+@router.post("/{email_id}/reclassify")
+def reclassify_email(email_id: int, new_category: Optional[str] = None, db: Session = Depends(get_db)):
+    email = db.query(DBEmail).filter(DBEmail.id == email_id).first()
+    if not email:
+        raise HTTPException(status_code=404, detail="Email not found")
+
+    settings = db.query(DBSettings).first()
+    candidate_profile = {
+        "candidate_name": settings.candidate_name if settings else "Alex Johnson",
+        "candidate_role": settings.candidate_role if settings else "Senior Full Stack Engineer",
+        "candidate_experience_years": settings.candidate_experience_years if settings else "6+ years",
+        "candidate_skills": settings.candidate_skills if settings else "Python, React",
+        "candidate_portfolio_url": settings.candidate_portfolio_url if settings else "https://github.com",
+        "auto_reply_custom_template": settings.auto_reply_custom_template if settings else ""
+    }
+
+    if new_category:
+        email.category = new_category
+        email.is_job_opportunity = (new_category == "Job Opportunity")
+        email.confidence = 0.95
+        email.reasoning = f"Manually classified as {new_category} by user."
+    else:
+        ai_service = GoogleAIService(api_key=settings.gemini_api_key if settings else "")
+        classification = ai_service.classify_email(
+            subject=email.subject,
+            body=email.body,
+            sender=email.sender,
+            candidate_profile=candidate_profile
+        )
+        email.category = classification.get("category", email.category)
+        email.confidence = classification.get("confidence", email.confidence)
+        email.reasoning = classification.get("reasoning", email.reasoning)
+        email.key_topics = classification.get("key_topics", email.key_topics)
+        email.is_job_opportunity = classification.get("is_job_opportunity", False)
+        if classification.get("auto_reply_content"):
+            email.auto_reply_content = classification.get("auto_reply_content")
+
+    if email.is_job_opportunity and not email.auto_reply_content:
+        template = candidate_profile["auto_reply_custom_template"]
+        if template:
+            email.auto_reply_content = template.format(
+                recruiter_name=email.sender.split("<")[0].strip() or "Hiring Manager",
+                company_name="your team",
+                job_title="the open position",
+                candidate_name=candidate_profile["candidate_name"],
+                skills=candidate_profile["candidate_skills"],
+                experience_years=candidate_profile["candidate_experience_years"],
+                portfolio_url=candidate_profile["candidate_portfolio_url"]
+            )
+            email.auto_reply_status = "Drafted"
+
+    db.commit()
+    db.refresh(email)
+    return {"status": "success", "category": email.category, "is_job": email.is_job_opportunity}
 
 @router.post("/{email_id}/reply")
 def trigger_manual_reply(email_id: int, payload: ManualReplyRequest, db: Session = Depends(get_db)):

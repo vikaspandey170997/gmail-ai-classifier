@@ -13,7 +13,8 @@ CATEGORY_PROTOTYPES = {
         "Recruiter reaching out regarding a job opening, competitive salary, full-time role, remote work.",
         "Application update: We are pleased to invite you to the next stage of our technical interview process.",
         "Are you open to new opportunities? Our engineering team is hiring full stack developers.",
-        "Compensation details, job description, hiring manager call request, career opportunity."
+        "Compensation details, job description, hiring manager call request, career opportunity.",
+        "Online Assessment invitation, coding challenge, technical screen, referral update, candidate interview."
     ],
     "Newsletter / Digest": [
         "Here is your weekly digest of top stories, tech news, engineering insights, and industry updates.",
@@ -41,13 +42,11 @@ class GoogleAIService:
     def __init__(self, api_key: str = ""):
         self.api_key = api_key
         self.genai_client = None
-        self.local_model = None
         self._init_client()
 
     def _init_client(self):
         if self.api_key:
             try:
-                # Try new google-genai package
                 from google import genai
                 self.genai_client = genai.Client(api_key=self.api_key)
                 logger.info("Google GenAI SDK initialized successfully.")
@@ -66,8 +65,6 @@ class GoogleAIService:
         Classifies an email into a category using Gemini API if key is present,
         or falls back to local sentence-transformer / term similarity.
         """
-        full_text = f"Subject: {subject}\nFrom: {sender}\nBody: {body[:3000]}"
-
         if self.api_key and self.genai_client:
             try:
                 return self._classify_with_gemini(subject, body, sender, candidate_profile)
@@ -77,20 +74,27 @@ class GoogleAIService:
         return self._classify_with_local_embedding(subject, body, sender, candidate_profile)
 
     def _classify_with_gemini(self, subject: str, body: str, sender: str, candidate_profile: Dict[str, Any]) -> Dict[str, Any]:
-        prompt = f"""You are an intelligent email analyzer and classifier for a software engineer.
+        prompt = f"""You are an expert AI email classifier for a software engineer.
 Analyze the email below and classify it strictly into ONE of the following categories:
-- "Job Opportunity" (Recruiter outreach, job interview request, compensation offer, career update)
-- "Newsletter / Digest" (Subscribed news, blogs, weekly updates)
-- "Promotional / Marketing" (Sales pitches, ads, discount offers)
-- "Operational / Work" (System alerts, GitHub PRs, calendar invites, team tasks)
-- "Personal / General" (Direct conversations, general queries)
+
+1. "Job Opportunity":
+   INCLUDES ANY of the following:
+   - Recruiter outreach, headhunter emails, job openings, compensation discussions.
+   - Job application updates, interview invitations, phone screen schedules.
+   - Coding challenges, Online Assessments (OA), technical tests, candidate status updates.
+   - Employee referrals, hiring manager messages, career inquiries.
+
+2. "Newsletter / Digest": Subscribed news, tech roundups, weekly blogs.
+3. "Promotional / Marketing": Sales pitches, ads, discount offers, product webinars.
+4. "Operational / Work": System alerts, GitHub PRs/issues, calendar invites, team tasks.
+5. "Personal / General": Direct conversations, general queries.
 
 Email Subject: {subject}
 Email Sender: {sender}
 Email Body:
 {body[:3500]}
 
-Candidate Info for Auto-Reply:
+Candidate Profile for Auto-Reply:
 Name: {candidate_profile.get('candidate_name', 'Alex Johnson')}
 Role: {candidate_profile.get('candidate_role', 'Full Stack Engineer')}
 Experience: {candidate_profile.get('candidate_experience_years', '6+ years')}
@@ -102,31 +106,27 @@ Return ONLY a valid JSON object matching this structure (no markdown fences, jus
   "category": "Category Name",
   "confidence": 0.95,
   "is_job_opportunity": true,
-  "reasoning": "Clear explanation of why this was categorized as such.",
+  "reasoning": "Detailed explanation of why this is or isn't a job opportunity.",
   "key_topics": ["Recruiting", "Fullstack Role", "Interview"],
-  "recruiter_name": "Recruiter Name or Hiring Manager if available",
-  "company_name": "Company Name if available",
-  "job_title": "Job Title if available",
-  "auto_reply_content": "A polite, professional response personalized to the recruiter or empty string if not a job opportunity."
+  "recruiter_name": "Recruiter Name or Hiring Manager",
+  "company_name": "Company Name",
+  "job_title": "Job Title",
+  "auto_reply_content": "A polite, professional candidate response or empty string if not a job opportunity."
 }}
 """
 
         response_text = ""
-        # Check client type
         if hasattr(self.genai_client, 'models'):
-            # New SDK
             res = self.genai_client.models.generate_content(
                 model='gemini-2.0-flash',
                 contents=prompt
             )
             response_text = res.text
         elif hasattr(self.genai_client, 'GenerativeModel'):
-            # Legacy SDK
             model = self.genai_client.GenerativeModel('gemini-1.5-flash')
             res = model.generate_content(prompt)
             response_text = res.text
 
-        # Clean JSON response text
         clean_json = response_text.strip()
         if clean_json.startswith("```json"):
             clean_json = clean_json[7:]
@@ -137,7 +137,6 @@ Return ONLY a valid JSON object matching this structure (no markdown fences, jus
 
         parsed = json.loads(clean_json.strip())
         
-        # Calculate mock embedding similarity scores for visual UI graphs
         categories = ["Job Opportunity", "Newsletter / Digest", "Promotional / Marketing", "Operational / Work", "Personal / General"]
         scores = {}
         for cat in categories:
@@ -152,17 +151,18 @@ Return ONLY a valid JSON object matching this structure (no markdown fences, jus
         return parsed
 
     def _classify_with_local_embedding(self, subject: str, body: str, sender: str, candidate_profile: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Local TF-IDF / Cosine distance / Keyword rule fallback classifier.
-        """
         text = f"{subject} {body}".lower()
         
-        job_keywords = ["interview", "job", "recruiter", "hiring", "role", "position", "career", "compensation", "salary", "apply", "resume", "vacancy", "openings"]
+        job_keywords = [
+            "interview", "job", "recruiter", "hiring", "role", "position", "career", 
+            "compensation", "salary", "apply", "resume", "vacancy", "openings", 
+            "assessment", "referral", "candidate", "coding challenge", "screening"
+        ]
         newsletter_keywords = ["newsletter", "digest", "unsubscribe", "edition", "weekly", "issue", "blog", "articles"]
         promo_keywords = ["discount", "limited time", "offer", "sale", "pricing", "free trial", "webinar", "upgrade", "special"]
         ops_keywords = ["github", "pull request", "build", "ci/cd", "aws", "alert", "calendar", "meeting", "deployment", "jira"]
 
-        job_score = sum(text.count(w) for w in job_keywords) * 1.5
+        job_score = sum(text.count(w) for w in job_keywords) * 2.0
         news_score = sum(text.count(w) for w in newsletter_keywords)
         promo_score = sum(text.count(w) for w in promo_keywords)
         ops_score = sum(text.count(w) for w in ops_keywords)
@@ -188,12 +188,10 @@ Return ONLY a valid JSON object matching this structure (no markdown fences, jus
 
         is_job = (best_cat == "Job Opportunity")
 
-        # Generate auto-reply template if job opportunity
         recruiter_name = "Hiring Manager"
         company_name = "your team"
         job_title = "the open position"
 
-        # Simple extraction heuristics
         if "from:" in sender.lower() or "<" in sender:
             sender_parts = sender.split("<")[0].strip()
             if sender_parts:
@@ -216,8 +214,8 @@ Return ONLY a valid JSON object matching this structure (no markdown fences, jus
             "category": best_cat,
             "confidence": round(float(confidence), 2),
             "is_job_opportunity": is_job,
-            "reasoning": f"Local rule & keyword frequency similarity classified this email into {best_cat}.",
-            "key_topics": "Keyword Matching, Local Heuristic",
+            "reasoning": f"Enhanced keyword matching classified this email into {best_cat}.",
+            "key_topics": "Keyword Matching, Enhanced Heuristics",
             "recruiter_name": recruiter_name,
             "company_name": company_name,
             "job_title": job_title,
