@@ -40,17 +40,18 @@ class GmailService:
     def is_connected(self) -> bool:
         return self.service is not None
 
-    def fetch_recent_emails(self, max_results: int = 50) -> List[Dict[str, Any]]:
+    def fetch_recent_emails(self, max_results: int = 100) -> List[Dict[str, Any]]:
         """
-        Fetches up to max_results recent emails from Gmail inbox via Gmail API.
+        Fetches up to max_results recent emails across all tabs/labels without skipping any.
         """
         if not self.service:
             logger.info("Gmail service not connected. Returning empty list.")
             return []
 
         try:
+            # Query all recent messages (inbox, updates, promotions, unread)
             results = self.service.users().messages().list(
-                userId='me', maxResults=max_results, q='in:inbox'
+                userId='me', maxResults=max_results
             ).execute()
             messages = results.get('messages', [])
 
